@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mavişim için</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,300;1,500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1d2f6b;--soft:#6a5a7c;--paper:#fff8fa;--f:"Cormorant Garamond",Georgia,serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--f);color:var(--ink);background:linear-gradient(160deg,#FCEEF2,#F8D7DF)}
+body::before,body::after{content:"";position:fixed;inset:0;pointer-events:none}
+body::before{background:linear-gradient(170deg,#eccbda,#d9a9c0 60%,#c9a3c4);opacity:0;transition:opacity 2.5s}
+body.mood::before{opacity:.85}
+body::after{opacity:.22;mix-blend-mode:multiply;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .7 0 0 0 0 .45 0 0 0 0 .55 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+main{position:relative;z-index:1;height:100%;height:100dvh;display:flex;flex-direction:column;padding:calc(58px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+#stage{flex:1;min-height:0;position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+header{text-align:center}
+h1{font-style:italic;font-weight:300;font-size:clamp(2.6rem,9vw,5.6rem);line-height:1.05}
+header p{font-size:1.1rem;color:var(--soft);margin-top:4px}
+#secret{min-height:2.8em;max-width:22em;margin:6px auto 0;font-style:italic;font-weight:500;font-size:1.2rem;opacity:0;transition:opacity 1.6s}
+#secret.on{opacity:1}
+@media (min-aspect-ratio:1/1){
+ main{flex-direction:row;align-items:center;padding-left:6vw}
+ header{width:34%;text-align:left}#secret{margin-left:0}
+ #stage{align-self:stretch}
+}
+@media (max-height:500px){h1{font-size:2.4rem}}
+nav{position:fixed;z-index:3;top:calc(12px + env(safe-area-inset-top));right:12px;display:flex;gap:8px}
+button{font:500 1rem var(--f);color:var(--ink);background:#fff8fab8;border:1px solid #1d2f6b33;border-radius:99px;padding:7px 16px;cursor:pointer}
+button:hover{background:#fff}
+:focus-visible{outline:2px solid #2a55c8;outline-offset:2px}
+aside{position:fixed;z-index:2;top:0;right:0;bottom:0;width:min(360px,100%);background:var(--paper);padding:calc(68px + env(safe-area-inset-top)) 22px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;box-shadow:-20px 0 50px #6a2a5022;transform:translateX(105%);visibility:hidden;transition:transform .7s cubic-bezier(.2,.8,.2,1),visibility .7s}
+aside.open{transform:none;visibility:visible}
+#list{flex:1;overflow:auto;list-style:none}
+li{font-size:1.2rem;line-height:1.4;padding:12px 0;border-bottom:1px solid #1d2f6b1f;overflow-wrap:anywhere;animation:in .8s both}
+li.mine{font-style:italic;color:#2a55c8}
+li button{font-size:.85rem;padding:0 9px;margin-left:8px}
+@keyframes in{from{opacity:0;transform:translateY(14px);filter:blur(5px)}}
+textarea{font:1.1rem var(--f);color:var(--ink);border:1px solid #1d2f6b44;border-radius:14px;padding:10px;resize:none;background:#fff}
+#status{font-size:.95rem;color:var(--soft)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<nav>
+ <button id="mood" aria-pressed="false">Atmosferi aç</button>
+ <button id="notes" aria-expanded="false">Not Bırak / Aç</button>
+</nav>
+<main>
+ <header>
+  <h1>Mavişim için</h1>
+  <p>Çiçeklere dokun ya da basılı tut, biraz daha açsınlar.</p>
+  <div id="secret" aria-live="polite"></div>
+ </header>
+ <div id="stage"><canvas id="c" tabindex="0" role="img" aria-label="Mavi çiçek buketi. Açtırmak için Enter tuşuna bas."></canvas></div>
+</main>
+<aside id="panel" aria-label="Notlar">
+ <ul id="list"></ul>
+ <textarea id="text" rows="3" maxlength="180" placeholder="Mavişime bir not…" aria-label="Notun"></textarea>
+ <button id="save">Notu kaydet</button>
+ <div id="status" aria-live="polite"></div>
+</aside>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),TAU=Math.PI*2;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W,H,S,OX,OY,stage=1,parts=[],ring=0;
+const ptr={x:300,y:250,on:false};
+
+function resize(){
+ const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);
+ W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;
+ S=Math.min(W/600,H/730);OX=(W-600*S)/2;OY=(H-730*S)/2;
+ g.setTransform(d,0,0,d,0,0);
+}
+new ResizeObserver(resize).observe(cv);
+
+// Renk geçişleri bir kez üretilir, her karede yeniden kullanılır
+function grad(a,b,c){const q=g.createLinearGradient(0,0,0,-1);q.addColorStop(0,a);q.addColorStop(.55,b);q.addColorStop(1,c);return q}
+const PAL=[
+ grad('#06123f','#0f3a9e','#3d6fd6'),  // safir
+ grad('#0a2472','#1f57d6','#7ea6f5'),  // kobalt
+ grad('#2d6fc4','#6fb6ee','#d3eeff'),  // gök mavisi
+ grad('#7fa9d6','#c4e2f8','#f6fcff')   // buz mavisi
+];
+const LEAF=grad('#2f5a50','#5d8a78','#a9c6b4');
+
+// x, y, yarıçap, renk, yaprak sayısı
+const flowers=[
+ [300,128,48,2,6],[206,160,52,1,5],[396,158,50,0,8],[130,240,44,3,5],[470,240,46,2,6],
+ [264,224,66,0,8],[364,252,62,1,6],[176,292,56,2,8],[432,330,54,3,5],[290,338,74,1,8],
+ [196,386,46,0,6],[386,398,50,2,5],[120,338,32,1,5],[492,330,30,0,6]
+].map((f,i)=>({x:f[0],y:f[1],r:f[2],c:f[3],n:f[4],rot:i*1.7,o:0,tx:0,ty:0,wait:i*140}));
+const buds=[[92,190],[158,108],[252,70],[356,66],[450,118],[522,200],[88,292],[526,282]];
+const leaves=[[150,200,-1.1,95],[446,190,.9,100],[116,378,-1.45,110],[486,388,1.4,105],[330,96,.2,80],[210,100,-.5,85],[228,430,-2,80],[380,440,2,85]];
+
+function shape(x,y,a,w,l,fill,pointed){
+ g.save();g.translate(x,y);g.rotate(a);g.scale(w,l);
+ g.beginPath();g.moveTo(0,0);
+ if(pointed){g.bezierCurveTo(.9,-.25,.7,-.7,0,-1);g.bezierCurveTo(-.7,-.7,-.9,-.25,0,0)}
+ else{g.bezierCurveTo(.75,-.2,1,-.95,.18,-1);g.quadraticCurveTo(0,-.9,-.18,-1);g.bezierCurveTo(-1,-.95,-.75,-.2,0,0)}
+ g.fillStyle=fill;g.fill();
+ g.restore();
+}
+function stem(x,y){
+ g.beginPath();g.moveTo(300+(x-300)*.08,560);
+ g.quadraticCurveTo(300+(x-300)*.25,(y+560)/2,x,y);g.stroke();
+}
+function poly(pts,fill){
+ g.beginPath();g.moveTo(pts[0],pts[1]);
+ for(let i=2;i<pts.length;i+=4)g.quadraticCurveTo(pts[i],pts[i+1],pts[i+2],pts[i+3]);
+ g.closePath();g.fillStyle=fill;g.fill();
+}
+
+function flower(f,t,dt){
+ const dx=ptr.x-f.x,dy=ptr.y-f.y,d=Math.hypot(dx,dy)||1;
+ const near=ptr.on?Math.max(0,1-d/190):0;
+ const k=1-Math.pow(.92,dt/16);
+ f.tx+=((ptr.on?dx/d*Math.min(d,200)*.06:0)-f.tx)*k;
+ f.ty+=((ptr.on?dy/d*Math.min(d,200)*.06:0)-f.ty)*k;
+ if(f.wait>0)f.wait-=dt;else f.o+=([0,.4,.72,1][stage]+near*.18-f.o)*k*.6;
+ const sway=calm?0:Math.sin(t/1400+f.rot)*3;
+ const x=f.x+f.tx+sway,y=f.y+f.ty;
+ g.strokeStyle='#4e7a66';g.lineWidth=4;stem(x,y);
+ const o=f.o,R=f.r*(.55+.45*o);
+ g.save();g.translate(x,y);g.scale(1,.9+.1*o);
+ g.shadowColor='#0b1c5a40';g.shadowBlur=14;g.shadowOffsetY=6;
+ g.beginPath();g.arc(0,0,R*.4,0,TAU);g.fillStyle=PAL[f.c];g.fill();
+ g.shadowColor='transparent';
+ for(let layer=0;layer<3;layer++){
+  const n=f.n,len=R*(1-layer*.25),wid=len*(.3+.28*o)*(n>6?.82:1);
+  for(let i=0;i<n;i++){
+   const a=f.rot+i*TAU/n+layer*Math.PI/n+(1-o)*layer*.6+f.tx*.015;
+   shape(0,0,a,wid,len*(.75+.25*o),PAL[(f.c+(layer==2&&f.c<3?1:0))%4]);
+   g.strokeStyle='#ffffff55';g.lineWidth=.7;
+   g.beginPath();g.moveTo(Math.sin(a)*len*.2,-Math.cos(a)*len*.2);g.lineTo(Math.sin(a)*len*.65,-Math.cos(a)*len*.65);g.stroke();
+  }
+ }
+ g.fillStyle='#10245f';g.beginPath();g.arc(0,0,R*.13,0,TAU);g.fill();
+ for(let i=0;i<9;i++){
+  const a=i*TAU/9+f.rot,q=R*(.08+.14*o);
+  g.fillStyle=i%2?'#ffe7a8':'#fff';g.beginPath();g.arc(Math.cos(a)*q,Math.sin(a)*q,1.4+o,0,TAU);g.fill();
+ }
+ g.restore();
+}
+
+function burst(x,y,n){
+ for(let i=0;i<n;i++){
+  const a=Math.random()*TAU,v=.3+Math.random()*1.6;
+  parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-.5,life:1,r:2+Math.random()*4,c:Math.random()<.5?'120,170,255':'255,140,185'});
+ }
+ if(parts.length>240)parts.splice(0,parts.length-240);
+}
+function glow(x,y,r,rgb,a){
+ const q=g.createRadialGradient(x,y,0,x,y,r);
+ q.addColorStop(0,`rgba(${rgb},${a})`);q.addColorStop(1,`rgba(${rgb},0)`);
+ g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2);
+}
+
+let last=0;
+function draw(t){
+ const dt=Math.min(t-last,50);last=t;
+ g.clearRect(0,0,W,H);
+ g.save();g.translate(OX,OY);g.scale(S,S);
+ glow(300,300,300,'255,255,255',.8);
+ // arka kâğıt
+ poly([300,700, 120,480,55,235, 150,290,205,170, 300,235,395,160, 450,285,545,232, 480,480,300,700],'#e9d8ee');
+ g.strokeStyle='#4e7a66';g.lineWidth=3;
+ leaves.forEach(([x,y,a,l],i)=>{
+  stem(x,y);const s=calm?0:Math.sin(t/1700+i)*.04;
+  shape(x,y,a+s,l*.3,l,LEAF,true);
+ });
+ buds.forEach(([x,y],i)=>{
+  const bx=x+(calm?0:Math.sin(t/1200+i)*3),a=(x-300)/300;
+  g.strokeStyle='#5d8a78';g.lineWidth=2.5;stem(bx,y);
+  const open=stage*.09;
+  [-open-.2,open+.2,0].forEach(p=>shape(bx,y+8,a+p,9,28+stage*2,PAL[(i+1)%4],true));
+  shape(bx,y+10,a-.5,5,15,LEAF,true);shape(bx,y+10,a+.5,5,15,LEAF,true);
+ });
+ flowers.forEach(f=>flower(f,t,dt));
+ // ön kâğıt
+ poly([300,710, 150,560,92,350, 190,455,336,500, 285,610,300,710],'#f8eff8');
+ poly([300,710, 450,560,510,345, 405,470,252,512, 312,610,300,710],'#fffafc');
+ g.strokeStyle='#b99fc455';g.lineWidth=1.5;
+ g.beginPath();g.moveTo(92,350);g.quadraticCurveTo(190,455,336,500);g.moveTo(510,345);g.quadraticCurveTo(405,470,252,512);g.stroke();
+ // kurdele
+ const w=calm?0:Math.sin(t/900)*5,blue='#4d79d9',dark='#2e55ae';
+ poly([296,566, 260,620,232+w,690, 250,680,262+w,698, 275,625,306,572],dark);
+ poly([304,566, 345,610,372-w,682, 353,675,344-w,694, 325,622,294,572],blue);
+ poly([300,562, 215,505,208,558, 220,605,300,572],blue);
+ poly([300,562, 385,505,392,558, 380,605,300,572],blue);
+ poly([286,553, 300,548,314,553, 320,568,314,582, 300,587,286,582, 280,568,286,553],dark);
+ // ışık yansıması
+ if(ptr.on){g.globalCompositeOperation='soft-light';glow(ptr.x,ptr.y,170,'255,255,255',.9);g.globalCompositeOperation='source-over'}
+ parts=parts.filter(p=>(p.life-=dt/2200)>0);
+ parts.forEach(p=>{
+  p.x+=p.vx*dt/16;p.y+=p.vy*dt/16;p.vx*=.985;p.vy=p.vy*.985-.004;
+  glow(p.x,p.y,p.r*3,p.c,p.life*.8);
+ });
+ if(ring>0){
+  ring-=dt/6000;
+  for(let i=0;i<36;i++){
+   const a=i*TAU/36+t/2500,r=95+Math.sin(t/300+i)*6+(1-ring)*30;
+   glow(300+Math.cos(a)*r,300+Math.sin(a)*r*.82,i%3?9:16,i%2?'255,255,255':'120,165,255',Math.min(1,ring*3));
+  }
+ }
+ g.restore();
+ requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// Dokunuşlar
+let hold,taps=0,tapTime=0,secretTimer;
+function move(e){const r=cv.getBoundingClientRect();ptr.x=(e.clientX-r.left-OX)/S;ptr.y=(e.clientY-r.top-OY)/S;ptr.on=true}
+function bloom(x,y){
+ stage=stage>=3?1:stage+1;
+ flowers.forEach((f,i)=>f.wait=i*60);
+ burst(x,y,36);
+}
+function secret(){
+ ring=1;stage=3;burst(300,300,80);
+ const s=$('secret');s.textContent='Bütün mavilerin içinde en güzeli sensin, Mavişim. İyi ki varsın.';s.classList.add('on');
+ clearTimeout(secretTimer);secretTimer=setTimeout(()=>s.classList.remove('on'),9000);
+}
+cv.addEventListener('pointerdown',e=>{
+ move(e);clearInterval(hold);
+ const now=performance.now(),center=Math.hypot(ptr.x-300,ptr.y-300)<90;
+ taps=center?(now-tapTime<800?taps+1:1):0;tapTime=now;
+ bloom(ptr.x,ptr.y);
+ if(taps===3){taps=0;secret()}
+ hold=setInterval(()=>{taps=0;bloom(ptr.x,ptr.y)},1100);
+});
+cv.addEventListener('pointermove',move);
+['pointerup','pointercancel','pointerleave'].forEach(n=>cv.addEventListener(n,e=>{clearInterval(hold);if(e.pointerType!=='mouse'||n==='pointerleave')ptr.on=false}));
+addEventListener('blur',()=>clearInterval(hold));
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+let keys=0,keyTime=0;
+cv.addEventListener('keydown',e=>{
+ if(e.key!=='Enter'&&e.key!==' ')return;e.preventDefault();if(e.repeat)return;
+ const now=performance.now();keys=now-keyTime<800?keys+1:1;keyTime=now;
+ bloom(300,300);if(keys===3){keys=0;secret()}
+});
+
+// Notlar
+const READY=['Mavişim, gökyüzü bugün sana benziyor.','Bu buket hiç solmasın diye koddan yapıldı.','Aklıma her geldiğinde bir çiçek daha açıyor.','Mavinin en sakin tonu, senin yanındaki hâlim.'];
+const KEY='mavisim-notlar';
+let mine=[];
+try{const v=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(v))mine=v}catch(e){}
+function store(msg){
+ try{localStorage.setItem(KEY,JSON.stringify(mine));$('status').textContent=msg}
+ catch(e){$('status').textContent='Tarayıcı kayda izin vermiyor; not yalnızca sayfa açıkken duracak.'}
+}
+function render(){
+ const list=$('list');list.textContent='';
+ [...mine.map((t,i)=>({t,i})),...READY.map(t=>({t}))].forEach((n,k)=>{
+  const li=document.createElement('li');li.textContent=n.t;li.style.animationDelay=(.25+k*.18)+'s';
+  if(n.i!==undefined){
+   li.className='mine';const b=document.createElement('button');b.textContent='Sil';
+   b.onclick=()=>{mine.splice(n.i,1);store('Not silindi.');render()};li.append(b);
+  }
+  list.append(li);
+ });
+}
+function panel(open){
+ $('panel').classList.toggle('open',open);$('notes').setAttribute('aria-expanded',open);
+ if(open)render();
+}
+$('notes').onclick=()=>panel(!$('panel').classList.contains('open'));
+addEventListener('keydown',e=>{if(e.key==='Escape')panel(false)});
+$('save').onclick=()=>{
+ const v=$('text').value.trim();
+ if(!v){$('status').textContent='Önce birkaç kelime yaz.';return}
+ mine.unshift(v);$('text').value='';store('Not kaydedildi.');render();$('list').scrollTop=0;
+};
+
+// Atmosfer: Web Audio ile yumuşak akor ve seyrek çan sesleri
+let ac,master,chime,on=false;
+function tone(freq,vol,dest){
+ const o=ac.createOscillator(),a=ac.createGain();o.frequency.value=freq;a.gain.value=vol;
+ o.connect(a).connect(dest);o.start();return{o,a};
+}
+function audio(){
+ ac=new (window.AudioContext||window.webkitAudioContext)();
+ master=ac.createGain();master.gain.value=0;master.connect(ac.destination);
+ [130.81,196,261.63,329.63,392].forEach((f,i)=>{
+  const v=tone(f,.035,master),lfo=tone(.05+i*.023,.022,v.a.gain);
+  v.o.detune.value=i*2-4;
+ });
+}
+function bell(){
+ const f=[523.25,587.33,659.25,783.99,880][Math.random()*5|0],v=tone(f,0,master),n=ac.currentTime;
+ v.a.gain.setValueAtTime(0,n);v.a.gain.linearRampToValueAtTime(.06,n+.1);
+ v.a.gain.exponentialRampToValueAtTime(.0001,n+3.5);v.o.stop(n+3.6);
+}
+$('mood').onclick=()=>{
+ on=!on;document.body.classList.toggle('mood',on);
+ $('mood').textContent=on?'Atmosferi kapat':'Atmosferi aç';$('mood').setAttribute('aria-pressed',on);
+ clearInterval(chime);
+ try{
+  if(!ac)audio();
+  if(on){ac.resume();chime=setInterval(bell,2800)}
+  master.gain.setTargetAtTime(on?.8:0,ac.currentTime,.8);
+ }catch(e){}
+};
+</script>
+</body>
+</html>
